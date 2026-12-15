@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Stok Barang - Login</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- NOTIFIKASI TOAST -->
+    <div id="toast" class="toast"></div>
+
+    <!-- ================= HALAMAN LOGIN ================= -->
+    <div id="halamanLogin" class="login-wrapper">
+        <div class="login-box">
+            <div class="login-header">
+                <h1>📦 StockApp</h1>
+                <p>Silakan login untuk mengelola stok barang</p>
+            </div>
+            <form id="formLogin">
+                <label>Username</label>
+                <input type="text" id="loginUser" placeholder="Masukkan username" required autocomplete="off">
+
+                <label>Password</label>
+                <input type="password" id="loginPass" placeholder="Masukkan password" required>
+
+                <button type="submit" style="width: 100%; margin-top: 8px;">🔐 Masuk ke Aplikasi</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= APLIKASI UTAMA (TERKUNCI SEBELUM LOGIN) ================= -->
+    <div id="appUtama" class="app-container" hidden>
+
+        <!-- HEADER MOBILE (MUNCUL DI LAYAR HP) -->
+        <header class="mobile-header">
+            <h2>📦 StockApp</h2>
+            <button class="btn-menu" onclick="toggleSidebar()">☰ Menu</button>
+        </header>
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-top">
+                <h2>📦 StockApp</h2>
+                <a href="#" class="nav-link active" onclick="bukaHalaman('dashboard', this); return false;">🏠 Dashboard</a>
+                <a href="#" class="nav-link" onclick="bukaHalaman('barang', this); return false;">📦 Data Barang</a>
+                <a href="#" class="nav-link" onclick="bukaHalaman('tambah', this); return false;">➕ Tambah Barang</a>
+                <a href="#" class="nav-link" onclick="bukaHalaman('masuk', this); return false;">📥 Barang Masuk</a>
+                <a href="#" class="nav-link" onclick="bukaHalaman('keluar', this); return false;">📤 Barang Keluar</a>
+                <a href="#" class="nav-link" onclick="bukaHalaman('laporan', this); return false;">📋 Laporan</a>
+            </div>
+
+            <div class="sidebar-bottom">
+                <button id="btnDarkMode" class="btn-theme" onclick="toggleDarkMode()">🌙 Mode Gelap</button>
+                <button class="btn-logout" onclick="prosesLogout()">🚪 Keluar (Logout)</button>
+            </div>
+        </aside>
+
+        <!-- KONTEN UTAMA -->
+        <main class="main">
+
+            <!-- ================= DASHBOARD ================= -->
+            <section id="dashboard" class="halaman">
+                <h1>Dashboard</h1>
+                <p>Ringkasan inventaris dan pergerakan stok barang Anda.</p>
+
+                <div class="cards">
+                    <div class="card">
+                        <h3>Jenis Barang</h3>
+                        <h2 id="totalBarang">0</h2>
+                    </div>
+                    <div class="card">
+                        <h3>Total Unit Stok</h3>
+                        <h2 id="totalStok">0</h2>
+                    </div>
+                    <div class="card">
+                        <h3>Total Nilai Aset</h3>
+                        <h2 id="totalAset">Rp 0</h2>
+                    </div>
+                    <div class="card">
+                        <h3>Barang Masuk</h3>
+                        <h2 id="jumlahMasuk" style="color: #16a34a;">0</h2>
+                    </div>
+                    <div class="card">
+                        <h3>Barang Keluar</h3>
+                        <h2 id="jumlahKeluar" style="color: #dc2626;">0</h2>
+                    </div>
+                </div>
+
+                <!-- GRID GRAFIK & STOK MENIPIS -->
+                <div class="dashboard-grid">
+                    <div class="card">
+                        <h3 style="margin-bottom: 16px;">📊 Grafik Pergerakan Barang</h3>
+                        <div class="chart-container">
+                            <canvas id="grafikStok"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <h3 style="margin-bottom: 16px;">⚠️ Peringatan Stok Menipis (≤ 5)</h3>
+                        <div class="table-wrap" style="box-shadow: none;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Nama Barang</th>
+                                        <th>Sisa</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabelStokMenipis"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= DATA BARANG ================= -->
+            <section id="barang" class="halaman" hidden>
+                <div class="header-flex">
+                    <div>
+                        <h1>Data Stok Barang</h1>
+                        <p>Daftar seluruh persediaan barang di gudang.</p>
+                    </div>
+                    <button class="btn-export" onclick="eksporExcel('barang')">📊 Download Excel (.xlsx)</button>
+                </div>
+
+                <input type="text" id="cariBarang" placeholder="🔍 Cari nama atau kategori barang..." oninput="tampilkanBarang()">
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>No</th>
+                                <th>Nama Barang</th>
+                                <th>Kategori</th>
+                                <th>Stok</th>
+                                <th>Harga Satuan</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelBarang"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- ================= TAMBAH BARANG ================= -->
+            <section id="tambah" class="halaman" hidden>
+                <h1>Tambah Barang</h1>
+                <p>Masukkan data barang baru ke dalam persediaan.</p>
+
+                <div class="form-box">
+                    <form id="formTambah">
+                        <label>Nama Barang</label>
+                        <input type="text" id="nama" placeholder="Contoh: Mouse Wireless Logitech" required>
+
+                        <label>Kategori Barang</label>
+                        <input type="text" id="kategori" placeholder="Contoh: Elektronik" required>
+
+                        <label>Jumlah Stok Awal</label>
+                        <input type="number" id="stokAwal" min="0" placeholder="0" required>
+
+                        <label>Harga Satuan (Rp)</label>
+                        <input type="number" id="harga" min="0" placeholder="150000" required>
+
+                        <button type="submit">💾 Simpan Barang</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- ================= BARANG MASUK ================= -->
+            <section id="masuk" class="halaman" hidden>
+                <h1>Barang Masuk</h1>
+                <p>Catat penambahan stok barang dari supplier atau pembelian.</p>
+
+                <div class="form-box">
+                    <form id="formMasuk">
+                        <label>Nama Barang</label>
+                        <select id="pilihMasuk" required>
+                            <option value="">-- Pilih Barang --</option>
+                        </select>
+
+                        <label>Jumlah Barang Masuk</label>
+                        <input type="number" id="qtyMasuk" min="1" placeholder="Masukkan jumlah" required>
+
+                        <label>Keterangan</label>
+                        <input type="text" id="ketMasuk" placeholder="Contoh: Restock dari supplier">
+
+                        <button type="submit">📥 Simpan Barang Masuk</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- ================= BARANG KELUAR ================= -->
+            <section id="keluar" class="halaman" hidden>
+                <h1>Barang Keluar</h1>
+                <p>Catat barang yang keluar atau terjual.</p>
+
+                <div class="form-box">
+                    <form id="formKeluar">
+                        <label>Nama Barang</label>
+                        <select id="pilihKeluar" required>
+                            <option value="">-- Pilih Barang --</option>
+                        </select>
+
+                        <label>Jumlah Barang Keluar</label>
+                        <input type="number" id="qtyKeluar" min="1" placeholder="Masukkan jumlah" required>
+
+                        <label>Keterangan</label>
+                        <input type="text" id="ketKeluar" placeholder="Contoh: Terjual ke pelanggan">
+
+                        <button type="submit">📤 Simpan Barang Keluar</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- ================= LAPORAN ================= -->
+            <section id="laporan" class="halaman" hidden>
+                <div class="header-flex">
+                    <div>
+                        <h1>Laporan Transaksi</h1>
+                        <p>Riwayat lengkap barang masuk dan barang keluar.</p>
+                    </div>
+                    <button class="btn-export" onclick="eksporExcel('laporan')">📊 Download Excel (.xlsx)</button>
+                </div>
+
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>No</th>
+                                <th>Tanggal & Waktu</th>
+                                <th>Nama Barang</th>
+                                <th>Jenis</th>
+                                <th>Jumlah</th>
+                                <th>Keterangan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelLaporan"></tbody>
+                    </table>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- MODAL POP-UP EDIT BARANG -->
+    <div id="modalEdit" class="modal" hidden>
+        <div class="modal-content">
+            <h2>✏️ Edit Data Barang</h2>
+            <form id="formEdit">
+                <input type="hidden" id="editId">
+                <label>Nama Barang</label>
+                <input type="text" id="editNama" required>
+
+                <label>Kategori</label>
+                <input type="text" id="editKategori" required>
+
+                <label>Stok Saat Ini</label>
+                <input type="number" id="editStok" min="0" required>
+
+                <label>Harga Satuan (Rp)</label>
+                <input type="number" id="editHarga" min="0" required>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn-batal" onclick="tutupModal()">Batal</button>
+                    <button type="submit">Simpan Perubahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- LIBRARY CHART.JS & SHEETJS -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
