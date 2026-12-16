@@ -849,3 +849,64 @@ function eksporZahir(jenisExport) {
 
 // Jalankan pengecekan login saat halaman dibuka
 cekStatusLogin();
+// ================= IMPORT CUSTOMER DARI EXCEL =================
+function prosesImportCustomer(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    if (typeof XLSX === 'undefined') {
+        tampilkanNotif('⚠️ Pastikan perangkat terhubung internet untuk memuat fitur Excel!', '#dc2626');
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+
+            // Cari sheet bernama 'cust' (sesuai LAPORAN GAS 2026.xlsx) atau pakai sheet pertama
+            const namaSheet = workbook.SheetNames.find(s => s.toLowerCase().includes('cust')) || workbook.SheetNames[0];
+            const rows = XLSX.utils.sheet_to_json(workbook.Sheets[namaSheet], { header: 1 });
+
+            let jumlahMasuk = 0;
+
+            rows.forEach((row) => {
+                if (!row || row.length < 3) return;
+                const noUrut = row[0];
+                const perusahaan = String(row[1] || '').trim();
+                const resto = String(row[2] || '').trim();
+
+                // Lewati baris header / judul / total
+                if (!perusahaan || !resto) return;
+                if (isNaN(Number(noUrut))) return;
+
+                // Cek apakah sudah ada agar tidak dobel
+                const sudahAda = dataCustomer.some(
+                    c => c.perusahaan.toLowerCase() === perusahaan.toLowerCase() &&
+                         c.resto.toLowerCase() === resto.toLowerCase()
+                );
+
+                if (!sudahAda) {
+                    dataCustomer.push({
+                        id: Date.now() + Math.floor(Math.random() * 100000),
+                        perusahaan: perusahaan,
+                        resto: resto,
+                        area: 'Jakarta',
+                        telp: '-',
+                        alamat: '-'
+                    });
+                    jumlahMasuk++;
+                }
+            });
+
+            simpanKeStorage();
+            tampilkanCustomer();
+            event.target.value = ''; // Reset input file
+            tampilkanNotif(`✅ Berhasil import ${jumlahMasuk} Customer & Resto baru!`, '#16a34a');
+        } catch (err) {
+            tampilkanNotif('❌ Gagal membaca file Excel. Pastikan format sesuai!', '#dc2626');
+        }
+    };
+    reader.readAsArrayBuffer(file);
+}
