@@ -372,13 +372,18 @@
             </section>
 
             <!-- ================= DATA CUSTOMER ================= -->
+            <!-- ================= DATA CUSTOMER ================= -->
             <section id="customer" class="halaman" hidden>
                 <div class="header-flex">
                     <div>
                         <h1>👥 Data Customer & Resto</h1>
                         <p>Master pelanggan perusahaan (PT/CV) dan outlet resto untuk pencatatan tabung & Zahir Accounting.</p>
                     </div>
-                    <button class="btn-zahir" onclick="eksporZahir('customer')">📥 Export Customer Zahir (.csv)</button>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <input type="file" id="fileImportCustomer" accept=".xlsx, .xls" hidden onchange="prosesImportCustomer(event)">
+                        <button class="btn-export" onclick="document.getElementById('fileImportCustomer').click()">📂 Import Excel Customer (.xlsx)</button>
+                        <button class="btn-zahir" onclick="eksporZahir('customer')">📥 Export Customer Zahir (.csv)</button>
+                    </div>
                 </div>
 
                 <div class="customer-layout">
