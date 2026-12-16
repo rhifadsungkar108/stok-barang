@@ -1,10 +1,20 @@
 // ================= PENGATURAN AKUN ADMIN =================
-// Ganti username & password di bawah ini sesuai keinginanmu:
 const ADMIN_USER = 'admin';
 const ADMIN_PASS = 'admin123';
 
+// Inisialisasi data default 4 ukuran tabung LPG jika belum ada
+const DEFAULT_TABUNG = [
+    { jenis: 'LPG 4,5 Kg', isi: 0, kosong: 0 },
+    { jenis: 'LPG 9 Kg', isi: 0, kosong: 0 },
+    { jenis: 'LPG 12 Kg', isi: 0, kosong: 0 },
+    { jenis: 'LPG 50 Kg', isi: 0, kosong: 0 }
+];
+
 let dataBarang = JSON.parse(localStorage.getItem('stockapp_barang')) || [];
 let dataTransaksi = JSON.parse(localStorage.getItem('stockapp_transaksi')) || [];
+let dataTabung = JSON.parse(localStorage.getItem('stockapp_tabung')) || DEFAULT_TABUNG;
+let dataPinjamTabung = JSON.parse(localStorage.getItem('stockapp_pinjam_tabung')) || [];
+let dataCustomer = JSON.parse(localStorage.getItem('stockapp_customer')) || [];
 let chartInstance = null;
 
 // Notifikasi Toast Modern
@@ -61,6 +71,9 @@ function prosesLogout() {
 function simpanKeStorage() {
     localStorage.setItem('stockapp_barang', JSON.stringify(dataBarang));
     localStorage.setItem('stockapp_transaksi', JSON.stringify(dataTransaksi));
+    localStorage.setItem('stockapp_tabung', JSON.stringify(dataTabung));
+    localStorage.setItem('stockapp_pinjam_tabung', JSON.stringify(dataPinjamTabung));
+    localStorage.setItem('stockapp_customer', JSON.stringify(dataCustomer));
 }
 
 function toggleSidebar() {
@@ -95,6 +108,8 @@ function bukaHalaman(idHalaman, elemenMenu = null) {
     if (idHalaman === 'dashboard') updateDashboard();
     if (idHalaman === 'barang') tampilkanBarang();
     if (idHalaman === 'masuk' || idHalaman === 'keluar') isiDropdownBarang();
+    if (idHalaman === 'tabung') renderHalamanTabung();
+    if (idHalaman === 'customer') tampilkanCustomer();
     if (idHalaman === 'laporan') tampilkanLaporan();
 }
 
@@ -106,11 +121,18 @@ function updateDashboard() {
     const totalMasuk = dataTransaksi.filter(t => t.jenis === 'Masuk').reduce((acc, t) => acc + Number(t.jumlah), 0);
     const totalKeluar = dataTransaksi.filter(t => t.jenis === 'Keluar').reduce((acc, t) => acc + Number(t.jumlah), 0);
 
+    const totalTabungIsi = dataTabung.reduce((acc, t) => acc + Number(t.isi), 0);
+    const totalTabungKosong = dataTabung.reduce((acc, t) => acc + Number(t.kosong), 0);
+    const totalTabungPinjam = dataPinjamTabung
+        .filter(p => p.status === 'Dipinjam')
+        .reduce((acc, p) => acc + Number(p.jumlah), 0);
+
     document.getElementById('totalBarang').innerText = totalJenis;
     document.getElementById('totalStok').innerText = totalStok;
     document.getElementById('totalAset').innerText = 'Rp ' + totalAset.toLocaleString('id-ID');
-    document.getElementById('jumlahMasuk').innerText = totalMasuk;
-    document.getElementById('jumlahKeluar').innerText = totalKeluar;
+    document.getElementById('dashTabungIsi').innerText = totalTabungIsi;
+    document.getElementById('dashTabungKosong').innerText = totalTabungKosong;
+    document.getElementById('dashTabungPinjam').innerText = totalTabungPinjam;
 
     renderGrafik(totalStok, totalMasuk, totalKeluar);
 
@@ -211,7 +233,7 @@ document.getElementById('formTambah').addEventListener('submit', function(e) {
     const harga = parseInt(document.getElementById('harga').value);
 
     dataBarang.push({ id: Date.now(), nama, kategori, stok: stokAwal, harga });
-    if (stokAwal > 0) catatTransaksi(nama, 'Masuk', stokAwal, 'Stok awal barang baru');
+    if (stokAwal > 0) catatTransaksi('Gudang', nama, 'Masuk', stokAwal, 'Stok awal barang baru');
 
     simpanKeStorage();
     this.reset();
@@ -252,7 +274,7 @@ document.getElementById('formEdit').addEventListener('submit', function(e) {
     if (stokBaru !== stokLama) {
         const selisih = Math.abs(stokBaru - stokLama);
         const jenis = stokBaru > stokLama ? 'Masuk' : 'Keluar';
-        catatTransaksi(barang.nama, jenis, selisih, 'Penyesuaian stok (Edit data)');
+        catatTransaksi('Gudang', barang.nama, jenis, selisih, 'Penyesuaian stok (Edit data)');
     }
 
     simpanKeStorage();
@@ -296,7 +318,7 @@ document.getElementById('formMasuk').addEventListener('submit', function(e) {
     if (!barang) return;
 
     barang.stok += qty;
-    catatTransaksi(barang.nama, 'Masuk', qty, ket);
+    catatTransaksi('Supplier', barang.nama, 'Masuk', qty, ket);
     simpanKeStorage();
     this.reset();
     tampilkanNotif('📥 Stok barang masuk dicatat!', '#16a34a');
@@ -318,19 +340,351 @@ document.getElementById('formKeluar').addEventListener('submit', function(e) {
     }
 
     barang.stok -= qty;
-    catatTransaksi(barang.nama, 'Keluar', qty, ket);
+    catatTransaksi('Customer', barang.nama, 'Keluar', qty, ket);
     simpanKeStorage();
     this.reset();
     tampilkanNotif('📤 Barang keluar dicatat!', '#0284c7');
     bukaHalaman('dashboard');
 });
 
-// ================= LAPORAN & EXPORT EXCEL =================
-function catatTransaksi(namaBarang, jenis, jumlah, keterangan) {
+// ================= DATA CUSTOMER (PT + RESTO) =================
+document.getElementById('formCustomer').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const perusahaan = document.getElementById('custPerusahaan').value.trim();
+    const resto = document.getElementById('custResto').value.trim();
+    const area = document.getElementById('custArea').value;
+    const telp = document.getElementById('custTelp').value.trim() || '-';
+    const alamat = document.getElementById('custAlamat').value.trim() || '-';
+
+    dataCustomer.push({
+        id: Date.now(),
+        perusahaan,
+        resto,
+        area,
+        telp,
+        alamat
+    });
+
+    simpanKeStorage();
+    this.reset();
+    tampilkanCustomer();
+    tampilkanNotif('👥 Customer & Resto berhasil ditambahkan!', '#16a34a');
+});
+
+function tampilkanCustomer() {
+    const keyword = document.getElementById('cariCustomer').value.toLowerCase();
+    const tbody = document.getElementById('tabelCustomer');
+    tbody.innerHTML = '';
+
+    const hasil = dataCustomer.filter(c =>
+        c.perusahaan.toLowerCase().includes(keyword) ||
+        c.resto.toLowerCase().includes(keyword) ||
+        c.area.toLowerCase().includes(keyword)
+    );
+
+    if (hasil.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Belum ada data customer. Tambahkan di form sebelah kiri.</td></tr>';
+        return;
+    }
+
+    hasil.forEach((c, index) => {
+        const labelLengkap = `${c.perusahaan} - ${c.resto}`;
+        const totalPinjamCust = dataPinjamTabung
+            .filter(p => p.status === 'Dipinjam' && p.peminjam === labelLengkap)
+            .reduce((acc, p) => acc + Number(p.jumlah), 0);
+
+        const badgePinjam = totalPinjamCust > 0
+            ? `<span class="badge-warning">${totalPinjamCust} Tabung</span>`
+            : `<span class="badge-masuk">0 Tabung</span>`;
+
+        tbody.innerHTML += `
+            <tr>
+                <td>${index + 1}</td>
+                <td><strong>${c.perusahaan}</strong></td>
+                <td>${c.resto}</td>
+                <td>${c.area}</td>
+                <td>${c.telp}</td>
+                <td>${badgePinjam}</td>
+                <td><button class="btn-hapus" onclick="hapusCustomer(${c.id})">Hapus</button></td>
+            </tr>
+        `;
+    });
+}
+
+function hapusCustomer(id) {
+    if (confirm('Yakin ingin menghapus data customer ini?')) {
+        dataCustomer = dataCustomer.filter(c => c.id !== id);
+        simpanKeStorage();
+        tampilkanCustomer();
+        tampilkanNotif('🗑️ Customer dihapus.', '#dc2626');
+    }
+}
+
+function isiDropdownCustomer() {
+    const selectTukar = document.getElementById('tukarCustomer');
+    const selectPinjam = document.getElementById('pinjamCustomer');
+
+    selectTukar.innerHTML = '<option value="Umum / Eceran">Umum / Eceran</option>';
+    selectPinjam.innerHTML = '<option value="">-- Pilih Customer / Resto --</option>';
+
+    dataCustomer.forEach(c => {
+        const label = `${c.perusahaan} - ${c.resto}`;
+        const opt = `<option value="${label}">${c.resto} (${c.perusahaan}) [${c.area}]</option>`;
+        selectTukar.innerHTML += opt;
+        selectPinjam.innerHTML += opt;
+    });
+}
+
+function toggleCustomerTukar() {
+    const arah = document.getElementById('tukarArah').value;
+    document.getElementById('wrapCustomerTukar').style.display = arah === 'pelanggan' ? 'block' : 'none';
+}
+
+// ================= FITUR MANAJEMEN TABUNG =================
+function renderHalamanTabung() {
+    const tbodyRingkasan = document.getElementById('tabelRingkasanTabung');
+    const selectTukar = document.getElementById('tukarJenisTabung');
+    const selectPinjam = document.getElementById('pinjamJenisTabung');
+
+    tbodyRingkasan.innerHTML = '';
+    selectTukar.innerHTML = '<option value="">-- Pilih Jenis Tabung --</option>';
+    selectPinjam.innerHTML = '<option value="">-- Pilih Jenis Tabung --</option>';
+
+    dataTabung.forEach(t => {
+        const dipinjam = dataPinjamTabung
+            .filter(p => p.status === 'Dipinjam' && p.jenisTabung.toLowerCase() === t.jenis.toLowerCase())
+            .reduce((acc, p) => acc + Number(p.jumlah), 0);
+        const totalAset = Number(t.isi) + Number(t.kosong) + dipinjam;
+
+        tbodyRingkasan.innerHTML += `
+            <tr>
+                <td><strong>${t.jenis}</strong></td>
+                <td><span class="badge-masuk">${t.isi} Tabung</span></td>
+                <td><span class="badge-warning">${t.kosong} Tabung</span></td>
+                <td><span class="badge-keluar">${dipinjam} Tabung</span></td>
+                <td><strong>${totalAset} Tabung</strong></td>
+                <td>
+                    <button class="btn-edit" onclick="bukaModalEditTabung('${t.jenis}')">Edit Stok</button>
+                </td>
+            </tr>
+        `;
+
+        const opt = `<option value="${t.jenis}">${t.jenis} (Isi: ${t.isi} | Kosong: ${t.kosong})</option>`;
+        selectTukar.innerHTML += opt;
+        selectPinjam.innerHTML += opt;
+    });
+
+    isiDropdownCustomer();
+
+    // Render tabel peminjaman tabung
+    const tbodyPinjam = document.getElementById('tabelPinjamTabung');
+    tbodyPinjam.innerHTML = '';
+
+    if (dataPinjamTabung.length === 0) {
+        tbodyPinjam.innerHTML = '<tr><td colspan="8" style="text-align:center;">Belum ada riwayat peminjaman tabung.</td></tr>';
+    } else {
+        dataPinjamTabung.forEach((p, i) => {
+            const statusBadge = p.status === 'Dipinjam'
+                ? '<span class="badge-warning">Dipinjam</span>'
+                : '<span class="badge-masuk">Sudah Kembali</span>';
+
+            const tombolAksi = p.status === 'Dipinjam'
+                ? `<button class="btn-kembali" onclick="kembalikanTabung(${p.id})">✅ Kembalikan</button>`
+                : '-';
+
+            tbodyPinjam.innerHTML += `
+                <tr>
+                    <td>${i + 1}</td>
+                    <td>${p.tanggal}</td>
+                    <td><strong>${p.peminjam}</strong></td>
+                    <td>${p.jenisTabung} (${p.kondisi === 'isi' ? 'Isi' : 'Kosong'})</td>
+                    <td><strong>${p.jumlah}</strong></td>
+                    <td>${p.keterangan}</td>
+                    <td>${statusBadge}</td>
+                    <td>${tombolAksi}</td>
+                </tr>
+            `;
+        });
+    }
+}
+
+function bukaModalEditTabung(jenis) {
+    const tabung = dataTabung.find(t => t.jenis === jenis);
+    if (!tabung) return;
+
+    document.getElementById('editTabungJenis').value = tabung.jenis;
+    document.getElementById('labelEditTabung').innerText = `Jenis Tabung: ${tabung.jenis}`;
+    document.getElementById('editTabungIsi').value = tabung.isi;
+    document.getElementById('editTabungKosong').value = tabung.kosong;
+    document.getElementById('modalEditTabung').hidden = false;
+}
+
+function tutupModalTabung() {
+    document.getElementById('modalEditTabung').hidden = true;
+}
+
+document.getElementById('formEditTabung').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const jenis = document.getElementById('editTabungJenis').value;
+    const tabung = dataTabung.find(t => t.jenis === jenis);
+    if (!tabung) return;
+
+    tabung.isi = parseInt(document.getElementById('editTabungIsi').value);
+    tabung.kosong = parseInt(document.getElementById('editTabungKosong').value);
+
+    simpanKeStorage();
+    tutupModalTabung();
+    renderHalamanTabung();
+    tampilkanNotif('✏️ Stok tabung diperbarui!', '#0284c7');
+});
+
+// 1. BELI TABUNG BARU
+document.getElementById('formBeliTabung').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const jenis = document.getElementById('beliJenisTabung').value.trim();
+    const kondisi = document.getElementById('beliKondisiTabung').value;
+    const qty = parseInt(document.getElementById('beliQtyTabung').value);
+    const ket = document.getElementById('beliKetTabung').value.trim() || 'Pembelian tabung baru';
+
+    let tabung = dataTabung.find(t => t.jenis.toLowerCase() === jenis.toLowerCase());
+    if (!tabung) {
+        tabung = { jenis, isi: 0, kosong: 0 };
+        dataTabung.push(tabung);
+    }
+
+    if (kondisi === 'isi') {
+        tabung.isi += qty;
+    } else {
+        tabung.kosong += qty;
+    }
+
+    catatTransaksi('Supplier / Agen', `Tabung ${tabung.jenis}`, 'Beli Tabung', qty, `${kondisi === 'isi' ? 'Tabung Isi' : 'Tabung Kosong'} - ${ket}`);
+    simpanKeStorage();
+    this.reset();
+    renderHalamanTabung();
+    tampilkanNotif('🛒 Pembelian tabung baru dicatat!', '#0284c7');
+});
+
+// 2. TUKAR TABUNG (REFILL)
+document.getElementById('formTukarTabung').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const arah = document.getElementById('tukarArah').value;
+    const customer = document.getElementById('tukarCustomer').value;
+    const jenis = document.getElementById('tukarJenisTabung').value;
+    const tipeRefill = document.getElementById('tukarTipeRefill').value;
+    const qty = parseInt(document.getElementById('tukarQtyTabung').value);
+    const ket = document.getElementById('tukarKetTabung').value.trim() || '-';
+
+    const tabung = dataTabung.find(t => t.jenis === jenis);
+    if (!tabung) return;
+
+    if (arah === 'pelanggan') {
+        if (qty > tabung.isi) {
+            tampilkanNotif(`⚠️ Stok tabung isi tidak cukup! Tersedia: ${tabung.isi}`, '#dc2626');
+            return;
+        }
+        tabung.isi -= qty;
+        tabung.kosong += qty;
+        catatTransaksi(customer, `Refill ${tabung.jenis} (${tipeRefill})`, 'Tukar Tabung', qty, `Isi keluar, Kosong masuk | ${ket}`);
+    } else {
+        if (qty > tabung.kosong) {
+            tampilkanNotif(`⚠️ Stok tabung kosong tidak cukup! Tersedia: ${tabung.kosong}`, '#dc2626');
+            return;
+        }
+        tabung.kosong -= qty;
+        tabung.isi += qty;
+        catatTransaksi('Agen / SPPBE', `Refill ${tabung.jenis}`, 'Refill Agen', qty, `Kosong keluar, Isi masuk | ${ket}`);
+    }
+
+    simpanKeStorage();
+    this.reset();
+    toggleCustomerTukar();
+    renderHalamanTabung();
+    tampilkanNotif('🔄 Penukaran tabung berhasil dicatat!', '#16a34a');
+});
+
+// 3. PINJAM TABUNG
+document.getElementById('formPinjamTabung').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const peminjam = document.getElementById('pinjamCustomer').value;
+    const jenis = document.getElementById('pinjamJenisTabung').value;
+    const kondisi = document.getElementById('pinjamKondisi').value;
+    const qty = parseInt(document.getElementById('pinjamQty').value);
+    const ket = document.getElementById('pinjamKet').value.trim() || '-';
+
+    if (!peminjam) {
+        tampilkanNotif('⚠️ Pilih Customer / Resto terlebih dahulu!', '#dc2626');
+        return;
+    }
+
+    const tabung = dataTabung.find(t => t.jenis === jenis);
+    if (!tabung) return;
+
+    if (kondisi === 'isi') {
+        if (qty > tabung.isi) {
+            tampilkanNotif(`⚠️ Stok tabung isi kurang! Tersedia: ${tabung.isi}`, '#dc2626');
+            return;
+        }
+        tabung.isi -= qty;
+    } else {
+        if (qty > tabung.kosong) {
+            tampilkanNotif(`⚠️ Stok tabung kosong kurang! Tersedia: ${tabung.kosong}`, '#dc2626');
+            return;
+        }
+        tabung.kosong -= qty;
+    }
+
     const tanggal = new Date().toLocaleDateString('id-ID', {
         day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
     });
-    dataTransaksi.unshift({ tanggal, nama: namaBarang, jenis, jumlah, keterangan });
+
+    dataPinjamTabung.unshift({
+        id: Date.now(),
+        tanggal,
+        peminjam,
+        jenisTabung: tabung.jenis,
+        kondisi,
+        jumlah: qty,
+        keterangan: ket,
+        status: 'Dipinjam'
+    });
+
+    catatTransaksi(peminjam, `Tabung ${tabung.jenis}`, 'Pinjam Tabung', qty, `Pinjam (${kondisi}) | ${ket}`);
+    simpanKeStorage();
+    this.reset();
+    renderHalamanTabung();
+    tampilkanNotif('🤝 Peminjaman tabung berhasil dicatat!', '#f59e0b');
+});
+
+function kembalikanTabung(idPinjam) {
+    const pinjaman = dataPinjamTabung.find(p => p.id === idPinjam);
+    if (!pinjaman || pinjaman.status !== 'Dipinjam') return;
+
+    if (!confirm(`Konfirmasi pengembalian ${pinjaman.jumlah} tabung ${pinjaman.jenisTabung} dari ${pinjaman.peminjam}? (Masuk ke stok Tabung Kosong)`)) {
+        return;
+    }
+
+    pinjaman.status = 'Sudah Kembali';
+
+    let tabung = dataTabung.find(t => t.jenis.toLowerCase() === pinjaman.jenisTabung.toLowerCase());
+    if (!tabung) {
+        tabung = { jenis: pinjaman.jenisTabung, isi: 0, kosong: 0 };
+        dataTabung.push(tabung);
+    }
+    tabung.kosong += Number(pinjaman.jumlah);
+
+    catatTransaksi(pinjaman.peminjam, `Tabung ${pinjaman.jenisTabung}`, 'Kembali Tabung', pinjaman.jumlah, 'Tabung pinjaman dikembalikan (Kosong)');
+    simpanKeStorage();
+    renderHalamanTabung();
+    tampilkanNotif('✅ Tabung dikembalikan ke stok kosong!', '#16a34a');
+}
+
+// ================= LAPORAN, EXCEL & EXPORT ZAHIR =================
+function catatTransaksi(customer, namaBarang, jenis, jumlah, keterangan) {
+    const tanggal = new Date().toLocaleDateString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+    dataTransaksi.unshift({ tanggal, customer: customer || '-', nama: namaBarang, jenis, jumlah, keterangan });
 }
 
 function tampilkanLaporan() {
@@ -338,16 +692,20 @@ function tampilkanLaporan() {
     tbody.innerHTML = '';
 
     if (dataTransaksi.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Belum ada riwayat transaksi.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Belum ada riwayat transaksi.</td></tr>';
         return;
     }
 
     dataTransaksi.forEach((t, index) => {
-        const badgeClass = t.jenis === 'Masuk' ? 'badge-masuk' : 'badge-keluar';
+        let badgeClass = 'badge-masuk';
+        if (t.jenis === 'Keluar' || t.jenis === 'Pinjam Tabung') badgeClass = 'badge-keluar';
+        if (t.jenis === 'Tukar Tabung') badgeClass = 'badge-warning';
+
         tbody.innerHTML += `
             <tr>
                 <td>${index + 1}</td>
                 <td>${t.tanggal}</td>
+                <td><strong>${t.customer || '-'}</strong></td>
                 <td>${t.nama}</td>
                 <td><span class="${badgeClass}">${t.jenis}</span></td>
                 <td>${t.jumlah}</td>
@@ -359,7 +717,7 @@ function tampilkanLaporan() {
 
 function eksporExcel(tipe) {
     if (typeof XLSX === 'undefined') {
-        tampilkanNotif('⚠️ Pastikan laptop terhubung internet untuk memuat fitur Excel!', '#dc2626');
+        tampilkanNotif('⚠️ Pastikan perangkat terhubung internet untuk memuat fitur Excel!', '#dc2626');
         return;
     }
 
@@ -384,23 +742,39 @@ function eksporExcel(tipe) {
             const subtotal = Number(b.stok) * Number(b.harga);
             totalSemuaStok += Number(b.stok);
             totalSemuaAset += subtotal;
-
-            dataSheet.push([
-                i + 1,
-                b.nama,
-                b.kategori,
-                Number(b.stok),
-                Number(b.harga),
-                subtotal
-            ]);
+            dataSheet.push([i + 1, b.nama, b.kategori, Number(b.stok), Number(b.harga), subtotal]);
         });
 
         dataSheet.push([]);
         dataSheet.push(['', 'TOTAL KESELURUHAN', '', totalSemuaStok, '', totalSemuaAset]);
 
         namaSheet = 'Data Stok Barang';
-        namaFile = 'Data_Stok_Barang_Rapi.xlsx';
+        namaFile = 'Data_Stok_Barang.xlsx';
         lebarKolom = [{ wch: 6 }, { wch: 30 }, { wch: 20 }, { wch: 10 }, { wch: 20 }, { wch: 24 }];
+
+    } else if (tipe === 'tabung') {
+        dataSheet.push(['LAPORAN STOK & PEMINJAMAN TABUNG LPG - STOCKAPP']);
+        dataSheet.push(['Tanggal Cetak:', new Date().toLocaleDateString('id-ID')]);
+        dataSheet.push([]);
+        dataSheet.push(['Jenis Tabung', 'Stok Isi', 'Stok Kosong', 'Sedang Dipinjam', 'Total Aset Tabung']);
+
+        dataTabung.forEach(t => {
+            const dipinjam = dataPinjamTabung
+                .filter(p => p.status === 'Dipinjam' && p.jenisTabung.toLowerCase() === t.jenis.toLowerCase())
+                .reduce((acc, p) => acc + Number(p.jumlah), 0);
+            dataSheet.push([t.jenis, Number(t.isi), Number(t.kosong), dipinjam, Number(t.isi) + Number(t.kosong) + dipinjam]);
+        });
+
+        dataSheet.push([]);
+        dataSheet.push(['DAFTAR PEMINJAMAN TABUNG CUSTOMER']);
+        dataSheet.push(['No', 'Tanggal', 'Customer / Resto', 'Jenis Tabung', 'Jumlah', 'Status', 'Keterangan']);
+        dataPinjamTabung.forEach((p, i) => {
+            dataSheet.push([i + 1, p.tanggal, p.peminjam, p.jenisTabung, Number(p.jumlah), p.status, p.keterangan]);
+        });
+
+        namaSheet = 'Data Tabung';
+        namaFile = 'Laporan_Stok_Tabung_LPG.xlsx';
+        lebarKolom = [{ wch: 22 }, { wch: 20 }, { wch: 32 }, { wch: 20 }, { wch: 12 }, { wch: 18 }, { wch: 32 }];
 
     } else {
         if (dataTransaksi.length === 0) return tampilkanNotif('Laporan transaksi masih kosong!', '#dc2626');
@@ -408,30 +782,69 @@ function eksporExcel(tipe) {
         dataSheet.push(['LAPORAN RIWAYAT TRANSAKSI - STOCKAPP']);
         dataSheet.push(['Tanggal Cetak:', new Date().toLocaleDateString('id-ID')]);
         dataSheet.push([]);
-        dataSheet.push(['No', 'Tanggal & Waktu', 'Nama Barang', 'Jenis Transaksi', 'Jumlah', 'Keterangan']);
+        dataSheet.push(['No', 'Tanggal & Waktu', 'Customer / Tujuan', 'Nama Barang / Tabung', 'Jenis Transaksi', 'Jumlah', 'No. SJ / Keterangan']);
 
         dataTransaksi.forEach((t, i) => {
-            dataSheet.push([
-                i + 1,
-                t.tanggal,
-                t.nama,
-                t.jenis,
-                Number(t.jumlah),
-                t.keterangan
-            ]);
+            dataSheet.push([i + 1, t.tanggal, t.customer || '-', t.nama, t.jenis, Number(t.jumlah), t.keterangan]);
         });
 
         namaSheet = 'Laporan Transaksi';
-        namaFile = 'Laporan_Transaksi_Rapi.xlsx';
-        lebarKolom = [{ wch: 6 }, { wch: 22 }, { wch: 28 }, { wch: 18 }, { wch: 12 }, { wch: 32 }];
+        namaFile = 'Laporan_Transaksi_Gas.xlsx';
+        lebarKolom = [{ wch: 6 }, { wch: 20 }, { wch: 32 }, { wch: 26 }, { wch: 18 }, { wch: 10 }, { wch: 34 }];
     }
 
     const ws = XLSX.utils.aoa_to_sheet(dataSheet);
     ws['!cols'] = lebarKolom;
-
     XLSX.utils.book_append_sheet(wb, ws, namaSheet);
     XLSX.writeFile(wb, namaFile);
-    tampilkanNotif('📊 File Excel (.xlsx) rapi berhasil diunduh!', '#16a34a');
+    tampilkanNotif('📊 File Excel (.xlsx) berhasil diunduh!', '#16a34a');
+}
+
+// EXPORT CSV SIAP IMPORT KE ZAHIR ACCOUNTING
+function eksporZahir(jenisExport) {
+    let csvRows = [];
+    let filename = '';
+
+    if (jenisExport === 'customer') {
+        if (dataCustomer.length === 0) return tampilkanNotif('Data customer masih kosong!', '#dc2626');
+        csvRows.push(['Kode Customer', 'Nama Customer', 'Nama Outlet / Resto', 'Kota / Area', 'Telepon', 'Alamat']);
+        dataCustomer.forEach((c, i) => {
+            const kode = 'CUST-' + String(i + 1).padStart(4, '0');
+            csvRows.push([
+                kode,
+                `"${c.perusahaan}"`,
+                `"${c.resto}"`,
+                `"${c.area}"`,
+                `"${c.telp}"`,
+                `"${c.alamat}"`
+            ]);
+        });
+        filename = 'Zahir_Master_Customer.csv';
+    } else {
+        if (dataTransaksi.length === 0) return tampilkanNotif('Data transaksi masih kosong!', '#dc2626');
+        csvRows.push(['Tanggal', 'Nama Customer', 'Nama Barang', 'Jenis Transaksi', 'Qty', 'Keterangan / No SJ']);
+        dataTransaksi.forEach(t => {
+            csvRows.push([
+                `"${t.tanggal}"`,
+                `"${t.customer || 'Umum'}"`,
+                `"${t.nama}"`,
+                `"${t.jenis}"`,
+                t.jumlah,
+                `"${t.keterangan}"`
+            ]);
+        });
+        filename = 'Zahir_Import_Transaksi.csv';
+    }
+
+    const csvContent = 'data:text/csv;charset=utf-8,' + csvRows.map(e => e.join(',')).join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    tampilkanNotif(`📥 File ${filename} siap diimpor ke Zahir!`, '#7c3aed');
 }
 
 // Jalankan pengecekan login saat halaman dibuka
