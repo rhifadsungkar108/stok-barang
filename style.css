@@ -108,7 +108,7 @@ body {
 
 /* SIDEBAR */
 .sidebar {
-    width: 240px;
+    width: 245px;
     background-color: #0f172a;
     color: #fff;
     display: flex;
@@ -120,15 +120,23 @@ body {
 
 .sidebar h2 {
     text-align: center;
-    margin-bottom: 30px;
+    margin-bottom: 24px;
     font-size: 1.4rem;
     letter-spacing: 1px;
+}
+
+.menu-divider {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #64748b;
+    padding: 16px 24px 6px 24px;
 }
 
 .sidebar a {
     color: #cbd5e1;
     text-decoration: none;
-    padding: 14px 24px;
+    padding: 12px 24px;
     display: block;
     transition: 0.2s;
     font-size: 0.95rem;
@@ -204,8 +212,8 @@ body {
 /* CARDS DASHBOARD */
 .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    gap: 16px;
     margin-bottom: 24px;
 }
 
@@ -217,22 +225,35 @@ body {
 }
 
 .card h3 {
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     color: var(--text-secondary);
     margin-bottom: 8px;
     text-transform: uppercase;
 }
 
 .card h2 {
-    font-size: 1.55rem;
+    font-size: 1.5rem;
     color: #0284c7;
 }
 
-/* GRID DASHBOARD BAWAH */
+/* GRID DASHBOARD BAWAH, TABUNG & CUSTOMER */
 .dashboard-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 20px;
+}
+
+.tabung-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 20px;
+}
+
+.customer-layout {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 24px;
+    align-items: start;
 }
 
 .chart-container {
@@ -244,7 +265,7 @@ body {
 /* FORM */
 .form-box {
     background: var(--bg-card);
-    padding: 25px;
+    padding: 24px;
     border-radius: 10px;
     max-width: 500px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
@@ -258,12 +279,12 @@ form {
 label {
     font-weight: 600;
     margin-bottom: 6px;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
 }
 
 input, select {
     padding: 10px 12px;
-    margin-bottom: 16px;
+    margin-bottom: 14px;
     border: 1px solid var(--border-color);
     background-color: var(--input-bg);
     color: var(--text-primary);
@@ -276,7 +297,7 @@ input:focus, select:focus {
     border-color: #0284c7;
 }
 
-#cariBarang {
+#cariBarang, #cariCustomer {
     width: 100%;
     max-width: 380px;
 }
@@ -306,6 +327,14 @@ button:hover {
     background-color: #15803d;
 }
 
+.btn-zahir {
+    background-color: #7c3aed;
+}
+
+.btn-zahir:hover {
+    background-color: #6d28d9;
+}
+
 .btn-edit {
     background-color: #f59e0b;
     padding: 6px 12px;
@@ -315,6 +344,16 @@ button:hover {
 
 .btn-edit:hover {
     background-color: #d97706;
+}
+
+.btn-kembali {
+    background-color: #16a34a;
+    padding: 6px 12px;
+    font-size: 0.82rem;
+}
+
+.btn-kembali:hover {
+    background-color: #15803d;
 }
 
 .btn-hapus {
@@ -369,8 +408,9 @@ tr.stok-kritis {
     color: #166534;
     padding: 4px 8px;
     border-radius: 4px;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     font-weight: 600;
+    display: inline-block;
 }
 
 .badge-keluar, .badge-kritis {
@@ -378,8 +418,19 @@ tr.stok-kritis {
     color: #991b1b;
     padding: 4px 8px;
     border-radius: 4px;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     font-weight: 600;
+    display: inline-block;
+}
+
+.badge-warning {
+    background-color: #fef3c7;
+    color: #92400e;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    display: inline-block;
 }
 
 /* MODAL POP-UP */
@@ -442,7 +493,7 @@ tr.stok-kritis {
 }
 
 /* RESPONSIF HP / LAYAR KECIL */
-@media (max-width: 820px) {
+@media (max-width: 900px) {
     .app-container {
         flex-direction: column;
     }
@@ -459,7 +510,7 @@ tr.stok-kritis {
     .sidebar h2 {
         display: none;
     }
-    .dashboard-grid {
+    .dashboard-grid, .tabung-grid, .customer-layout {
         grid-template-columns: 1fr;
     }
     .main {
