@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Aplikasi Stok Barang - Login</title>
+    <title>StockApp - Manajemen Stok, Tabung & Customer</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,7 +16,7 @@
         <div class="login-box">
             <div class="login-header">
                 <h1>📦 StockApp</h1>
-                <p>Silakan login untuk mengelola stok barang</p>
+                <p>Silakan login untuk mengelola stok barang & tabung</p>
             </div>
             <form id="formLogin">
                 <label>Username</label>
@@ -33,7 +33,7 @@
     <!-- ================= APLIKASI UTAMA (TERKUNCI SEBELUM LOGIN) ================= -->
     <div id="appUtama" class="app-container" hidden>
 
-        <!-- HEADER MOBILE (MUNCUL DI LAYAR HP) -->
+        <!-- HEADER MOBILE -->
         <header class="mobile-header">
             <h2>📦 StockApp</h2>
             <button class="btn-menu" onclick="toggleSidebar()">☰ Menu</button>
@@ -48,7 +48,11 @@
                 <a href="#" class="nav-link" onclick="bukaHalaman('tambah', this); return false;">➕ Tambah Barang</a>
                 <a href="#" class="nav-link" onclick="bukaHalaman('masuk', this); return false;">📥 Barang Masuk</a>
                 <a href="#" class="nav-link" onclick="bukaHalaman('keluar', this); return false;">📤 Barang Keluar</a>
-                <a href="#" class="nav-link" onclick="bukaHalaman('laporan', this); return false;">📋 Laporan</a>
+                <div class="menu-divider">MANAJEMEN TABUNG</div>
+                <a href="#" class="nav-link" onclick="bukaHalaman('tabung', this); return false;">🧯 Stok & Pinjam Tabung</a>
+                <a href="#" class="nav-link" onclick="bukaHalaman('customer', this); return false;">👥 Data Customer</a>
+                <div class="menu-divider">REKAPITULASI & ZAHIR</div>
+                <a href="#" class="nav-link" onclick="bukaHalaman('laporan', this); return false;">📋 Laporan & Zahir</a>
             </div>
 
             <div class="sidebar-bottom">
@@ -63,7 +67,7 @@
             <!-- ================= DASHBOARD ================= -->
             <section id="dashboard" class="halaman">
                 <h1>Dashboard</h1>
-                <p>Ringkasan inventaris dan pergerakan stok barang Anda.</p>
+                <p>Ringkasan inventaris barang, sirkulasi tabung LPG, dan customer aktif.</p>
 
                 <div class="cards">
                     <div class="card">
@@ -79,12 +83,16 @@
                         <h2 id="totalAset">Rp 0</h2>
                     </div>
                     <div class="card">
-                        <h3>Barang Masuk</h3>
-                        <h2 id="jumlahMasuk" style="color: #16a34a;">0</h2>
+                        <h3>Tabung Isi</h3>
+                        <h2 id="dashTabungIsi" style="color: #16a34a;">0</h2>
                     </div>
                     <div class="card">
-                        <h3>Barang Keluar</h3>
-                        <h2 id="jumlahKeluar" style="color: #dc2626;">0</h2>
+                        <h3>Tabung Kosong</h3>
+                        <h2 id="dashTabungKosong" style="color: #f59e0b;">0</h2>
+                    </div>
+                    <div class="card">
+                        <h3>Tabung Dipinjam</h3>
+                        <h2 id="dashTabungPinjam" style="color: #dc2626;">0</h2>
                     </div>
                 </div>
 
@@ -152,10 +160,10 @@
                 <div class="form-box">
                     <form id="formTambah">
                         <label>Nama Barang</label>
-                        <input type="text" id="nama" placeholder="Contoh: Mouse Wireless Logitech" required>
+                        <input type="text" id="nama" placeholder="Contoh: Regulator High Pressure" required>
 
                         <label>Kategori Barang</label>
-                        <input type="text" id="kategori" placeholder="Contoh: Elektronik" required>
+                        <input type="text" id="kategori" placeholder="Contoh: Aksesoris Gas" required>
 
                         <label>Jumlah Stok Awal</label>
                         <input type="number" id="stokAwal" min="0" placeholder="0" required>
@@ -214,14 +222,226 @@
                 </div>
             </section>
 
-            <!-- ================= LAPORAN ================= -->
+            <!-- ================= STOK & PINJAM TABUNG ================= -->
+            <section id="tabung" class="halaman" hidden>
+                <div class="header-flex">
+                    <div>
+                        <h1>🧯 Manajemen Tabung LPG</h1>
+                        <p>Kelola beli tabung baru, tukar isi tabung (Refill), dan peminjaman tabung resto/customer.</p>
+                    </div>
+                    <button class="btn-export" onclick="eksporExcel('tabung')">📊 Export Tabung (.xlsx)</button>
+                </div>
+
+                <!-- RINGKASAN STOK TABUNG PER JENIS -->
+                <div class="table-wrap" style="margin-bottom: 24px;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Jenis Tabung</th>
+                                <th>Stok Isi (Siap Kirim)</th>
+                                <th>Stok Kosong (Gudang)</th>
+                                <th>Sedang Dipinjam</th>
+                                <th>Total Aset Tabung</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelRingkasanTabung"></tbody>
+                    </table>
+                </div>
+
+                <!-- 3 FORM AKSI TABUNG -->
+                <div class="tabung-grid">
+                    <!-- 1. BELI TABUNG -->
+                    <div class="form-box" style="max-width: 100%;">
+                        <h3 style="margin-bottom: 14px; color: #0284c7;">🛒 Beli Tabung Baru</h3>
+                        <form id="formBeliTabung">
+                            <label>Jenis / Ukuran Tabung</label>
+                            <input type="text" id="beliJenisTabung" list="listUkuranTabung" placeholder="Pilih atau ketik ukuran tabung" required>
+                            <datalist id="listUkuranTabung">
+                                <option value="LPG 4,5 Kg">
+                                <option value="LPG 9 Kg">
+                                <option value="LPG 12 Kg">
+                                <option value="LPG 50 Kg">
+                            </datalist>
+
+                            <label>Kondisi Saat Dibeli</label>
+                            <select id="beliKondisiTabung" required>
+                                <option value="isi">Tabung Isi (Langsung Siap Kirim)</option>
+                                <option value="kosong">Tabung Kosong</option>
+                            </select>
+
+                            <label>Jumlah Tabung</label>
+                            <input type="number" id="beliQtyTabung" min="1" placeholder="Masukkan jumlah" required>
+
+                            <label>No. SJ / Keterangan Biaya</label>
+                            <input type="text" id="beliKetTabung" placeholder="Contoh: Beli 10 tabung baru dari Pertamina">
+
+                            <button type="submit">💾 Simpan Beli Tabung</button>
+                        </form>
+                    </div>
+
+                    <!-- 2. TUKAR TABUNG (REFILL) -->
+                    <div class="form-box" style="max-width: 100%;">
+                        <h3 style="margin-bottom: 14px; color: #16a34a;">🔄 Tukar Tabung (Refill)</h3>
+                        <form id="formTukarTabung">
+                            <label>Arah Penukaran</label>
+                            <select id="tukarArah" onchange="toggleCustomerTukar()" required>
+                                <option value="pelanggan">Kirim ke Resto/Customer (Isi Keluar ➔ Kosong Masuk)</option>
+                                <option value="agen">Refill ke Agen/SPPBE (Kosong Keluar ➔ Isi Masuk)</option>
+                            </select>
+
+                            <div id="wrapCustomerTukar">
+                                <label>Customer / Resto Tujuan</label>
+                                <select id="tukarCustomer">
+                                    <option value="Umum / Eceran">Umum / Eceran</option>
+                                </select>
+                            </div>
+
+                            <label>Jenis Tabung</label>
+                            <select id="tukarJenisTabung" required>
+                                <option value="">-- Pilih Jenis Tabung --</option>
+                            </select>
+
+                            <label>Jenis Transaksi Refill</label>
+                            <select id="tukarTipeRefill">
+                                <option value="Reguler">Refill Reguler (Berbayar)</option>
+                                <option value="Free">Refill 50 Kg (Free)</option>
+                                <option value="Residu">Potong Residu</option>
+                            </select>
+
+                            <label>Jumlah Ditukar</label>
+                            <input type="number" id="tukarQtyTabung" min="1" placeholder="Masukkan jumlah" required>
+
+                            <label>No. SJ / No. PO / Catatan</label>
+                            <input type="text" id="tukarKetTabung" placeholder="Contoh: SJ 522 / PO-003">
+
+                            <button type="submit" style="background-color: #16a34a;">🔄 Proses Tukar Tabung</button>
+                        </form>
+                    </div>
+
+                    <!-- 3. PINJAM TABUNG -->
+                    <div class="form-box" style="max-width: 100%;">
+                        <h3 style="margin-bottom: 14px; color: #f59e0b;">🤝 Pinjamkan Tabung</h3>
+                        <form id="formPinjamTabung">
+                            <label>Pilih Customer / Resto</label>
+                            <select id="pinjamCustomer" required>
+                                <option value="">-- Pilih Customer --</option>
+                            </select>
+
+                            <label>Jenis Tabung</label>
+                            <select id="pinjamJenisTabung" required>
+                                <option value="">-- Pilih Jenis Tabung --</option>
+                            </select>
+
+                            <label>Kondisi Tabung Dipinjam</label>
+                            <select id="pinjamKondisi" required>
+                                <option value="isi">Tabung Isi</option>
+                                <option value="kosong">Tabung Kosong</option>
+                            </select>
+
+                            <label>Jumlah Pinjam</label>
+                            <input type="number" id="pinjamQty" min="1" placeholder="Masukkan jumlah" required>
+
+                            <label>No. SJ / Jaminan / Catatan</label>
+                            <input type="text" id="pinjamKet" placeholder="Contoh: SJ 490 / Titip tabung di dapur">
+
+                            <button type="submit" style="background-color: #f59e0b;">🤝 Catat Pinjaman Tabung</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- DAFTAR PEMINJAMAN TABUNG AKTIF -->
+                <h2 style="margin: 28px 0 12px 0; font-size: 1.25rem;">📋 Daftar Peminjaman Tabung Customer</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>No</th>
+                                <th>Tanggal Pinjam</th>
+                                <th>Customer / Resto</th>
+                                <th>Jenis Tabung</th>
+                                <th>Jumlah</th>
+                                <th>No. SJ / Keterangan</th>
+                                <th>Status</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelPinjamTabung"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- ================= DATA CUSTOMER ================= -->
+            <section id="customer" class="halaman" hidden>
+                <div class="header-flex">
+                    <div>
+                        <h1>👥 Data Customer & Resto</h1>
+                        <p>Master pelanggan perusahaan (PT/CV) dan outlet resto untuk pencatatan tabung & Zahir Accounting.</p>
+                    </div>
+                    <button class="btn-zahir" onclick="eksporZahir('customer')">📥 Export Customer Zahir (.csv)</button>
+                </div>
+
+                <div class="customer-layout">
+                    <div class="form-box" style="max-width: 100%;">
+                        <h3 style="margin-bottom: 14px; color: #0284c7;">➕ Tambah Customer Baru</h3>
+                        <form id="formCustomer">
+                            <label>Nama Perusahaan (PT / CV / Perorangan)</label>
+                            <input type="text" id="custPerusahaan" placeholder="Contoh: KOPI UTAMA INDONESIA, PT" required>
+
+                            <label>Nama Resto / Outlet</label>
+                            <input type="text" id="custResto" placeholder="Contoh: COMMON GROUNDS ZORA" required>
+
+                            <label>Area / Cabang</label>
+                            <select id="custArea" required>
+                                <option value="Jakarta">Jakarta</option>
+                                <option value="Bandung">Bandung</option>
+                                <option value="Cirebon">Cirebon</option>
+                                <option value="Luar Kota">Luar Kota</option>
+                            </select>
+
+                            <label>No. HP / WhatsApp PIC</label>
+                            <input type="text" id="custTelp" placeholder="Contoh: 081234567890">
+
+                            <label>Alamat Pengantaran</label>
+                            <input type="text" id="custAlamat" placeholder="Contoh: Jl. Sudirman No. 10, Jakarta">
+
+                            <button type="submit">💾 Simpan Customer</button>
+                        </form>
+                    </div>
+
+                    <div style="flex: 1; min-width: 0;">
+                        <input type="text" id="cariCustomer" placeholder="🔍 Cari nama PT, resto, atau area..." oninput="tampilkanCustomer()">
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>No</th>
+                                        <th>Nama Perusahaan</th>
+                                        <th>Nama Resto / Outlet</th>
+                                        <th>Area</th>
+                                        <th>No. HP</th>
+                                        <th>Tabung Dipinjam</th>
+                                        <th>Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabelCustomer"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= LAPORAN & ZAHIR ================= -->
             <section id="laporan" class="halaman" hidden>
                 <div class="header-flex">
                     <div>
-                        <h1>Laporan Transaksi</h1>
-                        <p>Riwayat lengkap barang masuk dan barang keluar.</p>
+                        <h1>Laporan Transaksi & Ekspor Zahir</h1>
+                        <p>Riwayat lengkap transaksi barang dan tabung, siap diunduh ke Excel atau CSV Zahir Accounting.</p>
                     </div>
-                    <button class="btn-export" onclick="eksporExcel('laporan')">📊 Download Excel (.xlsx)</button>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button class="btn-export" onclick="eksporExcel('laporan')">📊 Download Excel (.xlsx)</button>
+                        <button class="btn-zahir" onclick="eksporZahir('transaksi')">📥 Export Format Zahir (.csv)</button>
+                    </div>
                 </div>
 
                 <div class="table-wrap">
@@ -230,10 +450,11 @@
                             <tr>
                                 <th>No</th>
                                 <th>Tanggal & Waktu</th>
-                                <th>Nama Barang</th>
+                                <th>Customer / Tujuan</th>
+                                <th>Nama Barang / Tabung</th>
                                 <th>Jenis</th>
                                 <th>Jumlah</th>
-                                <th>Keterangan</th>
+                                <th>No. SJ / Keterangan</th>
                             </tr>
                         </thead>
                         <tbody id="tabelLaporan"></tbody>
@@ -265,6 +486,28 @@
                 <div class="modal-actions">
                     <button type="button" class="btn-batal" onclick="tutupModal()">Batal</button>
                     <button type="submit">Simpan Perubahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL POP-UP EDIT STOK TABUNG -->
+    <div id="modalEditTabung" class="modal" hidden>
+        <div class="modal-content">
+            <h2>🧯 Sesuaikan Stok Tabung</h2>
+            <form id="formEditTabung">
+                <input type="hidden" id="editTabungJenis">
+                <p id="labelEditTabung" style="font-weight: 700; margin-bottom: 14px; color: #0284c7;"></p>
+
+                <label>Stok Tabung Isi</label>
+                <input type="number" id="editTabungIsi" min="0" required>
+
+                <label>Stok Tabung Kosong</label>
+                <input type="number" id="editTabungKosong" min="0" required>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn-batal" onclick="tutupModalTabung()">Batal</button>
+                    <button type="submit">Simpan Stok Tabung</button>
                 </div>
             </form>
         </div>
